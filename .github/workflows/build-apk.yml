@@ -15,6 +15,29 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Link Godot templates and config
+        run: |
+          rm -rf /github/home/.local /github/home/.config
+          ln -s /root/.local /github/home/.local
+          ln -s /root/.config /github/home/.config
+
+      - name: Ensure Android keystore and Java SDK config
+        run: |
+          mkdir -p /github/home/.android
+          if [ ! -f /github/home/.android/debug.keystore ]; then
+            keytool -genkey -v -keystore /github/home/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          SETTINGS_FILE="/github/home/.config/godot/editor_settings-4.3.tres"
+          mkdir -p /github/home/.config/godot
+          JAVA_DIR=$(dirname $(dirname $(readlink -f $(which java))))
+          if [ ! -f "$SETTINGS_FILE" ]; then
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS_FILE"
+          fi
+          grep -q 'export/android/java_sdk_path' "$SETTINGS_FILE" || echo "export/android/java_sdk_path = \"$JAVA_DIR\"" >> "$SETTINGS_FILE"
+          grep -q 'export/android/debug_keystore' "$SETTINGS_FILE" || echo 'export/android/debug_keystore = "/github/home/.android/debug.keystore"' >> "$SETTINGS_FILE"
+          grep -q 'export/android/debug_keystore_user' "$SETTINGS_FILE" || echo 'export/android/debug_keystore_user = "androiddebugkey"' >> "$SETTINGS_FILE"
+          grep -q 'export/android/debug_keystore_pass' "$SETTINGS_FILE" || echo 'export/android/debug_keystore_pass = "android"' >> "$SETTINGS_FILE"
+
       - name: Unzip project archive if needed
         run: |
           if [ ! -f "project.godot" ]; then
