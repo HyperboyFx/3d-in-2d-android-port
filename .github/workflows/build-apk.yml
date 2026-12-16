@@ -43,7 +43,7 @@ jobs:
           export/android/debug_keystore_pass = "android"
           EOF
 
-      - name: Unzip project archive if needed
+      - name: Unzip project archive and enable ETC2/ASTC
         run: |
           if [ ! -f "project.godot" ]; then
             ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
@@ -53,6 +53,9 @@ jobs:
             fi
             echo "Extracting $ZIP_FILE..."
             unzip -o "$ZIP_FILE" -d .
+          fi
+          if ! grep -q 'textures/vram_compression/import_etc2_astc' project.godot; then
+            sed -i '/^\[rendering\]/a textures/vram_compression/import_etc2_astc=true' project.godot
           fi
 
       - name: Setup output directory
