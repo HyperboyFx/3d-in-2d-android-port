@@ -1,0 +1,41 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    name: Export Android APK
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip project archive if needed
+        run: |
+          if [ ! -f "project.godot" ]; then
+            ZIP_FILE=$(ls *.zip 2>/dev/null | head -n 1)
+            if [ -z "$ZIP_FILE" ]; then
+              echo "Error: No .zip file or project.godot found in root!"
+              exit 1
+            fi
+            echo "Extracting $ZIP_FILE..."
+            unzip -o "$ZIP_FILE" -d .
+          fi
+
+      - name: Setup output directory
+        run: mkdir -p build/android
+
+      - name: Export Debug APK
+        run: |
+          godot --headless --verbose --export-debug "Android" build/android/sonic3d2d.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonic3d2d-android-apk
+          path: build/android/sonic3d2d.apk
