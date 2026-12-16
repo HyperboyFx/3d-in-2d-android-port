@@ -21,22 +21,38 @@ jobs:
           ln -s /root/.local /github/home/.local
           ln -s /root/.config /github/home/.config
 
-      - name: Ensure Android keystore and Java SDK config
+      - name: Configure Android SDK, Java SDK and Keystore
         run: |
-          mkdir -p /github/home/.android
+          mkdir -p /github/home/.android /github/home/.config/godot
           if [ ! -f /github/home/.android/debug.keystore ]; then
             keytool -genkey -v -keystore /github/home/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          SETTINGS_FILE="/github/home/.config/godot/editor_settings-4.3.tres"
-          mkdir -p /github/home/.config/godot
-          JAVA_DIR=$(dirname $(dirname $(readlink -f $(which java))))
-          if [ ! -f "$SETTINGS_FILE" ]; then
-            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS_FILE"
-          fi
-          grep -q 'export/android/java_sdk_path' "$SETTINGS_FILE" || echo "export/android/java_sdk_path = \"$JAVA_DIR\"" >> "$SETTINGS_FILE"
-          grep -q 'export/android/debug_keystore' "$SETTINGS_FILE" || echo 'export/android/debug_keystore = "/github/home/.android/debug.keystore"' >> "$SETTINGS_FILE"
-          grep -q 'export/android/debug_keystore_user' "$SETTINGS_FILE" || echo 'export/android/debug_keystore_user = "androiddebugkey"' >> "$SETTINGS_FILE"
-          grep -q 'export/android/debug_keystore_pass' "$SETTINGS_FILE" || echo 'export/android/debug_keystore_pass = "android"' >> "$SETTINGS_FILE"
+          python3 - << 'EOF'
+          import os, re
+          from pathlib import Path
+
+          p = Path("/github/home/.config/godot/editor_settings-4.3.tres")
+          text = p.read_text() if p.exists() else '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+
+          java_dir = os.path.dirname(os.path.dirname(os.path.realpath(os.popen("which java").read().strip())))
+          android_sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/lib/android-sdk"
+
+          updates = {
+              "export/android/java_sdk_path": f'"{java_dir}"',
+              "export/android/android_sdk_path": f'"{android_sdk}"',
+              "export/android/debug_keystore": '"/github/home/.android/debug.keystore"',
+              "export/android/debug_keystore_user": '"androiddebugkey"',
+              "export/android/debug_keystore_pass": '"android"',
+          }
+          for k, v in updates.items():
+              pattern = rf'^{re.escape(k)}\s*=.*$'
+              if re.search(pattern, text, re.M):
+                  text = re.sub(pattern, f"{k} = {v}", text, flags=re.M)
+              else:
+                  text += f"\n{k} = {v}\n"
+          p.write_text(text)
+          print("Updated editor_settings-4.3.tres successfully")
+          EOF
 
       - name: Unzip project archive if needed
         run: |
@@ -53,8 +69,9 @@ jobs:
       - name: Setup output directory
         run: mkdir -p build/android
 
-      - name: Export Debug APK
+      - name: Import resources and Export Debug APK
         run: |
+          godot --headless --import
           godot --headless --verbose --export-debug "Android" build/android/sonic3d2d.apk
 
       - name: Upload APK Artifact
