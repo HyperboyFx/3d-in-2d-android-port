@@ -27,31 +27,20 @@ jobs:
           if [ ! -f /github/home/.android/debug.keystore ]; then
             keytool -genkey -v -keystore /github/home/.android/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           fi
-          python3 - << 'EOF'
-          import os, re
-          from pathlib import Path
-
-          p = Path("/github/home/.config/godot/editor_settings-4.3.tres")
-          text = p.read_text() if p.exists() else '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
-
-          java_dir = os.path.dirname(os.path.dirname(os.path.realpath(os.popen("which java").read().strip())))
-          android_sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or "/usr/lib/android-sdk"
-
-          updates = {
-              "export/android/java_sdk_path": f'"{java_dir}"',
-              "export/android/android_sdk_path": f'"{android_sdk}"',
-              "export/android/debug_keystore": '"/github/home/.android/debug.keystore"',
-              "export/android/debug_keystore_user": '"androiddebugkey"',
-              "export/android/debug_keystore_pass": '"android"',
-          }
-          for k, v in updates.items():
-              pattern = rf'^{re.escape(k)}\s*=.*$'
-              if re.search(pattern, text, re.M):
-                  text = re.sub(pattern, f"{k} = {v}", text, flags=re.M)
-              else:
-                  text += f"\n{k} = {v}\n"
-          p.write_text(text)
-          print("Updated editor_settings-4.3.tres successfully")
+          SETTINGS_FILE="/github/home/.config/godot/editor_settings-4.3.tres"
+          JAVA_DIR=$(dirname $(dirname $(readlink -f $(which java))))
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/lib/android-sdk}}"
+          if [ ! -f "$SETTINGS_FILE" ]; then
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n' > "$SETTINGS_FILE"
+          fi
+          grep -vE '^export/android/(java_sdk_path|android_sdk_path|debug_keystore|debug_keystore_user|debug_keystore_pass)[[:space:]]*=' "$SETTINGS_FILE" > "${SETTINGS_FILE}.tmp" || true
+          mv "${SETTINGS_FILE}.tmp" "$SETTINGS_FILE"
+          cat << EOF >> "$SETTINGS_FILE"
+          export/android/java_sdk_path = "$JAVA_DIR"
+          export/android/android_sdk_path = "$ANDROID_SDK"
+          export/android/debug_keystore = "/github/home/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
           EOF
 
       - name: Unzip project archive if needed
